@@ -112,6 +112,38 @@ static void emit_numa_token(void){
     fflush(stdout);
 }
 
+/* Upper bound on the internal steps of one macro step: the 1E6 that
+ * SetCVODE (cvode_config.cpp) passes to CVodeSetMaxNumSteps. CVODE
+ * counts that limit per CVode call, and every call below takes one
+ * step, so it no longer bounds a macro step; this counter keeps the
+ * abort for a macro step the solver cannot finish (#17). */
+static const long MAX_STEPS_PER_MACRO_STEP = 1000000L;
+
+/* Integrate from *t to tnext, one internal step per CVode call; on
+ * return *t == tnext exactly. */
+static void integrate_macro_step(void *mem, N_Vector udata, double tnext, double *t){
+    const double t0 = *t;
+    long nstep = 0;
+    /* Stop at tnext: the forcing and the ET rates frozen for this step
+     * must not be integrated past its end (#18). Set for every macro
+     * step: the CV_ONE_STEP call whose step reaches tnext returns
+     * CV_TSTOP_RETURN (positive, accepted by check_flag) with *t == tnext
+     * and clears the stop time (CVODE 6.0.0, cvode.c). */
+    int flag = CVodeSetStopTime(mem, tnext);
+    check_flag(&flag, "CVodeSetStopTime", 1);
+    while (*t < tnext) {
+        if (nstep >= MAX_STEPS_PER_MACRO_STEP) {
+            fprintf(stderr, "\nSUNDIALS_ERROR: CVode() took %ld internal steps in the "
+                    "macro step from t = %.17g to %.17g min and stopped at t = %.17g min\n\n",
+                    nstep, t0, tnext, *t);
+            myexit(ERRCVODE);
+        }
+        flag = CVode(mem, tnext, udata, t, CV_ONE_STEP);
+        check_flag(&flag, "CVode", 1);
+        nstep++;
+    }
+}
+
 double SHUD(FileIn *fin, FileOut *fout){
     double ret = 0.;
     Model_Data  *MD;        /* Model Data                */
@@ -319,20 +351,14 @@ double SHUD(FileIn *fin, FileOut *fout){
                      * t_CVODE_internal bucket. */
                     shud_profile::Timer _t_cvode("t_CVODE_raw");
 #endif
-                    /* Stop at tnext: the forcing and the ET rates frozen
-                     * for this step must not be integrated past its end
-                     * (#18). Set on every step: a CVode call that returns
-                     * at tout == tstop keeps the old stop time. */
-                    flag = CVodeSetStopTime(mem, tnext);
-                    check_flag(&flag, "CVodeSetStopTime", 1);
-                    flag = CVode(mem, tnext, udata, &t, CV_NORMAL);
-                    check_flag(&flag, "CVode", 1);
+                    integrate_macro_step(mem, udata, tnext, &t);
                     cdiag.after_cvode(mem, tnext);
                 }
             }
             /* Per-interval diagnostic sample at the
              * accepted CVode-return boundary (t == tnext here; the inner
-             * while runs exactly once per SolverStep in CV_NORMAL). Emits
+             * while runs exactly once per SolverStep: the solver stops at
+             * tnext). Emits
              * one diag_dt_trace.csv row (counter deltas) and folds this
              * interval into the flip counters. Placed AFTER the while so it
              * is outside the t_CVODE_raw profile scope. No-op unless a
