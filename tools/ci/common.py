@@ -6,7 +6,6 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASELINE_DIR = os.path.join(ROOT, "tools", "ci", "baseline")
-SOURCE_EXT = (".cpp", ".hpp", ".h", ".py")
 
 
 def _scalar(text):
