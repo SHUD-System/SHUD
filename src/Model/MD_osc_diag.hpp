@@ -132,7 +132,7 @@ public:
             CVodeGetLastStep(mem, &h_last);
             /* After the CV_ONE_STEP return that reaches the stop time
              * (CV_TSTOP_RETURN, CVODE 6.0.0) CVODE has not stored the step
-             * size it proposes for the next step: h_cur is not that size. */
+             * size it proposes for the next step: h_cur is not necessarily that size. */
             CVodeGetCurrentStep(mem, &h_cur);
             /* cumulative counters are monotonically non-decreasing, so
              * deltas are >= 0 by construction. */
