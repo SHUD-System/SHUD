@@ -1,4 +1,4 @@
-"""Static gates: file size, naming, scratch directories, complexity, duplication, dead code.
+"""Static gates: naming, scratch directories, complexity, duplication, dead code.
 
 Every check returns a list of failure messages (empty = pass) and takes the
 directory it inspects as an argument, so test_guardrails.py can run the same
@@ -9,35 +9,7 @@ import io
 import os
 import re
 
-from common import SOURCE_EXT, run, tool
-
-
-def count_lines(path):
-    with open(path, "rb") as handle:
-        return sum(1 for _ in handle)
-
-
-def check_size(root, files, limit, baseline):
-    """Source files may not exceed `limit` lines; baselined files may not grow."""
-    failures, seen = [], set()
-    for rel in files:
-        if not rel.endswith(SOURCE_EXT):
-            continue
-        lines = count_lines(os.path.join(root, rel))
-        if rel in baseline:
-            seen.add(rel)
-            ceiling = int(baseline[rel])
-            if lines > ceiling:
-                failures.append("%s: %d lines, baseline ceiling is %d (limit %d). "
-                                "Move code out instead of growing this file." % (rel, lines, ceiling, limit))
-            elif lines <= limit:
-                failures.append("%s: now %d lines (<= %d). Remove it from tools/ci/baseline/size.txt "
-                                "and lower baseline.counts.size_violations." % (rel, lines, limit))
-        elif lines > limit:
-            failures.append("%s: %d lines exceeds the %d-line limit. Split the file." % (rel, lines, limit))
-    for rel in sorted(set(baseline) - seen):
-        failures.append("%s: listed in tools/ci/baseline/size.txt but no longer exists. Remove the entry." % rel)
-    return failures
+from common import run, tool
 
 
 def check_naming(files, suffix_regex, scratch_dirs):

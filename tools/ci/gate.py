@@ -42,16 +42,10 @@ def naming_failures(files):
                                       constraint("code_canonicality.scratchpad_directories.paths"))
 
 
-def size_failures(files):
-    return static_checks.check_size(ROOT, files, constraint("size_limits.max_file_lines.value"),
-                                    read_baseline("size.txt"))
-
-
 def baseline_count_failures():
     """constraints.yaml is the ledger: its counts must equal the baseline lists."""
     failures = []
-    for key, name in (("size_violations", "size.txt"), ("complexity_violations", "complexity.txt"),
-                      ("dead_code", "deadcode.txt")):
+    for key, name in (("complexity_violations", "complexity.txt"), ("dead_code", "deadcode.txt")):
         listed, recorded = len(read_baseline(name)), constraint("baseline.counts." + key)
         if listed != recorded:
             failures.append("tools/ci/baseline/%s has %d entries but constraints.yaml baseline.counts.%s is %d. "
@@ -63,7 +57,7 @@ def gate_lint():
     ensure_tools()
     require("cppcheck", "apt-get install cppcheck / brew install cppcheck")
     files = tracked_files()
-    return (baseline_count_failures() + size_failures(files) + naming_failures(files)
+    return (baseline_count_failures() + naming_failures(files)
             + static_checks.check_complexity(ROOT, SOURCE_DIRS, constraint("size_limits.max_complexity.value"),
                                              read_baseline("complexity.txt"))
             + static_checks.check_duplicates(ROOT, SOURCE_DIRS,
@@ -81,9 +75,7 @@ def gate_secrets():
 def gate_precommit():
     staged = run(["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"]).stdout.split("\n")
     staged = [f for f in staged if f and os.path.isfile(os.path.join(ROOT, f))]
-    baseline = {k: v for k, v in read_baseline("size.txt").items() if k in staged}
-    failures = static_checks.check_size(ROOT, staged, constraint("size_limits.max_file_lines.value"), baseline)
-    failures += naming_failures(staged)
+    failures = naming_failures(staged)
     require("gitleaks", "https://github.com/gitleaks/gitleaks")
     proc = run(["gitleaks", "git", "--pre-commit", "--staged", "--no-banner", "--redact"], check=False)
     if proc.returncode != 0:

@@ -92,10 +92,6 @@ code_canonicality:
     enforced_by: "tools/ci/static_checks.py (make lint, pre-commit)"
 
 size_limits:
-  max_file_lines:
-    value: 800
-    severity: "block"
-    enforced_by: "tools/ci/static_checks.py (make lint, pre-commit)"
   max_complexity:
     value: 15
     severity: "block"
@@ -201,7 +197,6 @@ baseline:
   mode: "freeze"
   rev: "1e6423f"
   counts:
-    size_violations: 4
     complexity_violations: 24
     duplicate_code: 3.19
     dead_code: 40

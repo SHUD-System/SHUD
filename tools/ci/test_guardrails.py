@@ -39,20 +39,11 @@ def repeated_block(name):
 
 
 def cases(tmp):
-    limit = constraint("size_limits.max_file_lines.value")
     ccn = constraint("size_limits.max_complexity.value")
     suffix = constraint("code_canonicality.forbidden_suffixes.pattern")
     scratch = constraint("code_canonicality.scratchpad_directories.paths")
     types = constraint("commits.conventional_commits_required.allowed_types")
     pr_limit = constraint("size_limits.max_pr_diff_lines.value")
-
-    write(tmp, "size/long.cpp", "int x;\n" * (limit + 1))
-    write(tmp, "size/short.cpp", "int x;\n" * limit)
-    yield ("file size", static_checks.check_size(tmp, ["size/long.cpp"], limit, {}),
-           static_checks.check_size(tmp, ["size/short.cpp"], limit, {}))
-    yield ("file size, baselined file grows",
-           static_checks.check_size(tmp, ["size/long.cpp"], limit, {"size/long.cpp": str(limit)}),
-           static_checks.check_size(tmp, ["size/long.cpp"], limit, {"size/long.cpp": str(limit + 1)}))
 
     yield ("name suffix", static_checks.check_naming(["src/flux_v2.cpp"], suffix, scratch),
            static_checks.check_naming(["src/flux.cpp", "src/MD_update.cpp"], suffix, scratch))

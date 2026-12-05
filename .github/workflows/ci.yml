@@ -27,7 +27,7 @@ jobs:
           fetch-depth: 0
       - name: Install cppcheck
         run: sudo apt-get update && sudo apt-get install -y cppcheck python3-venv
-      - name: Lint (size, naming, complexity, duplication, dead code)
+      - name: Lint (naming, complexity, duplication, dead code)
         run: make lint
       - name: Documentation references
         run: make docs-check
