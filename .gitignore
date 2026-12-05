@@ -46,6 +46,10 @@ tests/s1d_configd_nvec_smoke.dSYM/
 tests/test_adjacency_fallback
 tests/test_adjacency_fallback.dSYM/
 
+# make test_flux_integral
+tests/test_flux_integral
+tests/test_flux_integral.dSYM/
+
 # make libshud.a
 /libshud.a
 /_libshud_obj/

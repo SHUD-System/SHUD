@@ -121,15 +121,18 @@ public:
         }
     }
 
-    /* Called once per SolverStep interval, AFTER CVode(...) returns for that
-     * interval (accepted-boundary). t_next is the model time (minutes) at
-     * this boundary. */
+    /* Called once per SolverStep interval, after the CVode(...) call that
+     * reaches the end of that interval (accepted-boundary). t_next is the
+     * model time (minutes) at this boundary. */
     void record(void *mem, N_Vector udata, double t_next) {
         if (dt_on && dt_fp != NULL) {
             long int nst, nfe, ncfn, netf;
             read_counters(mem, &nst, &nfe, &ncfn, &netf);
             realtype h_last = 0.0, h_cur = 0.0;
             CVodeGetLastStep(mem, &h_last);
+            /* After the CV_ONE_STEP return that reaches the stop time
+             * (CV_TSTOP_RETURN, CVODE 6.0.0) CVODE has not stored the step
+             * size it proposes for the next step: h_cur is not necessarily that size. */
             CVodeGetCurrentStep(mem, &h_cur);
             /* cumulative counters are monotonically non-decreasing, so
              * deltas are >= 0 by construction. */

@@ -112,6 +112,59 @@ static void emit_numa_token(void){
     fflush(stdout);
 }
 
+/* Upper bound on the internal steps of one macro step: the 1E6 that
+ * SetCVODE (cvode_config.cpp) passes to CVodeSetMaxNumSteps. CVODE
+ * counts that limit per CVode call, and every call below takes one
+ * step, so it no longer bounds a macro step; this counter keeps the
+ * abort for a macro step the solver cannot finish (#17). */
+static const long MAX_STEPS_PER_MACRO_STEP = 1000000L;
+
+/* Integrate from *t to tnext, one internal step per CVode call; on
+ * return *t == tnext exactly. cdiag sees the end of every accepted step
+ * (no-op unless its gate is on). */
+static void integrate_macro_step(Model_Data *MD, void *mem, N_Vector udata, double tnext, double *t,
+                                 ConsistencyDiag &cdiag){
+    const double t0 = *t;
+    double t_prev = *t;
+    long nstep = 0;
+    /* Stop at tnext: the forcing and the ET rates frozen for this step
+     * must not be integrated past its end (#18). Set for every macro
+     * step: the CV_ONE_STEP call whose step reaches tnext returns
+     * CV_TSTOP_RETURN (positive, accepted by check_flag) with *t == tnext
+     * and clears the stop time (CVODE 6.0.0, cvode.c). */
+    int flag = CVodeSetStopTime(mem, tnext);
+    check_flag(&flag, "CVodeSetStopTime", 1);
+    while (*t < tnext) {
+        if (nstep >= MAX_STEPS_PER_MACRO_STEP) {
+            fprintf(stderr, "\nSUNDIALS_ERROR: CVode() took %ld internal steps in the "
+                    "macro step from t = %.17g to %.17g min and stopped at t = %.17g min\n\n",
+                    nstep, t0, tnext, *t);
+            myexit(ERRCVODE);
+        }
+        t_prev = *t;
+        flag = CVode(mem, tnext, udata, t, CV_ONE_STEP);
+        check_flag(&flag, "CVode", 1);
+        nstep++;
+        if (*t < tnext) {
+            /* Interior node (#17): the fluxes at the accepted state
+             * (t, y) go into the flux outputs with the weight
+             * step length / macro step (CS.SolverStep, the increment of
+             * tnext). recompute_for_output() rewrites only arrays that f()
+             * rewrites in every call (#16), so the trajectory does not
+             * change. The diagnostic evaluates first: it writes the same
+             * arrays. The last node of the macro step is the
+             * recompute_for_output() + ExportResults() in SHUD(). */
+            cdiag.column_node(*t - t_prev, *t, udata);
+            MD->recompute_for_output(udata, *t);
+            MD->CS.AccumulateFluxes((*t - t_prev) / MD->CS.SolverStep);
+        }
+    }
+    /* The step that ends at tnext: after_cvode() first, it reads the
+     * arrays CVODE's own last f() call left. */
+    cdiag.after_cvode(mem, tnext);
+    cdiag.column_node(*t - t_prev, *t, udata);
+}
+
 double SHUD(FileIn *fin, FileOut *fout){
     double ret = 0.;
     Model_Data  *MD;        /* Model Data                */
@@ -271,7 +324,7 @@ double SHUD(FileIn *fin, FileOut *fout){
         diag.begin(mem, udata, fout->projectname, MD->CS.SolverStep,
                    MD->NumEle, MD->NumRiv, fout->outpath);
     }
-    ConsistencyDiag cdiag(MD, fout->outpath);
+    ConsistencyDiag cdiag(MD, udata, fout->outpath);
     {
 #ifdef SHUD_ENABLE_PROFILE
         /* t_wall_total wraps the main solver loop
@@ -314,25 +367,19 @@ double SHUD(FileIn *fin, FileOut *fout){
                     cdiag.rhs_repeat(t, udata, du);
 #ifdef SHUD_ENABLE_PROFILE
                     /* t_CVODE_raw includes the RHS sub-calls (CVode
-                     * invokes f() internally). dump() subtracts the
+                     * invokes f() internally) and the flux evaluations
+                     * at the interior nodes (#17). dump() subtracts the
                      * already-measured t_RHS_total to get the net
                      * t_CVODE_internal bucket. */
                     shud_profile::Timer _t_cvode("t_CVODE_raw");
 #endif
-                    /* Stop at tnext: the forcing and the ET rates frozen
-                     * for this step must not be integrated past its end
-                     * (#18). Set on every step: a CVode call that returns
-                     * at tout == tstop keeps the old stop time. */
-                    flag = CVodeSetStopTime(mem, tnext);
-                    check_flag(&flag, "CVodeSetStopTime", 1);
-                    flag = CVode(mem, tnext, udata, &t, CV_NORMAL);
-                    check_flag(&flag, "CVode", 1);
-                    cdiag.after_cvode(mem, tnext);
+                    integrate_macro_step(MD, mem, udata, tnext, &t, cdiag);
                 }
             }
             /* Per-interval diagnostic sample at the
              * accepted CVode-return boundary (t == tnext here; the inner
-             * while runs exactly once per SolverStep in CV_NORMAL). Emits
+             * while runs exactly once per SolverStep: the solver stops at
+             * tnext). Emits
              * one diag_dt_trace.csv row (counter deltas) and folds this
              * interval into the flip counters. Placed AFTER the while so it
              * is outside the t_CVODE_raw profile scope. No-op unless a
@@ -382,7 +429,10 @@ double SHUD(FileIn *fin, FileOut *fout){
              * is within round-off of tout, but its state is a trial
              * state of the solver's iteration (a Newton iterate, or
              * one perturbed for a difference-quotient Jacobian
-             * product), not the accepted Y(tout). */
+             * product), not the accepted Y(tout). This is the last
+             * node of the macro step (#17): PrintData gives it the
+             * weight the interior nodes of integrate_macro_step() left,
+             * 1.0 when the solver took one internal step. */
             MD->recompute_for_output(udata, t);
             {
 #ifdef SHUD_ENABLE_PROFILE

@@ -340,13 +340,14 @@ public:
     
     void summary(N_Vector u1, N_Vector u2, N_Vector u3, N_Vector u4, N_Vector u5);
     void summary(N_Vector u);
-    /* Output-time cache refresh — re-run
-     * rhs_update + rhs_flux from Y(udata) so PCtrl-aliased output
-     * buffers (QrivDown + siblings) reflect Y(tout) state, not the
-     * RHS side-effect cache left by the last internal f() call (a
-     * trial state of the solver's iteration near tout). Called from
-     * shud.cpp MainLoop between summary(udata) and
-     * CS.ExportResults(t). */
+    /* Output cache refresh — re-run
+     * rhs_update + rhs_flux + rhs_apply from Y(udata) so PCtrl-aliased
+     * output buffers (QrivDown + siblings) reflect the accepted state
+     * Y(t), not the RHS side-effect cache left by the last internal
+     * f() call (a trial state of the solver's iteration). Called in
+     * shud.cpp at the end of every accepted internal step before
+     * tnext (integrate_macro_step(), #17) and at tnext between
+     * summary(udata) and CS.ExportResults(t). */
     void recompute_for_output(N_Vector udata, double t);
     int ScreenPrint(double t, unsigned long it);
     int ScreenPrintu(double t, unsigned long it);

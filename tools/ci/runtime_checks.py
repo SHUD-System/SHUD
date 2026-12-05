@@ -30,6 +30,15 @@ PURITY_KEYS = {
                                "during CVode",
 }
 INTERFACES = ("landland_sub", "landland_surf", "landlake_sub", "landlake_surf")
+# diag_column.csv (#17): per land element without boundary or source term, the sum over the accepted internal steps of
+# step length times the column storage derivative at the accepted state. The five output files of the column balance:
+# file, cfg key of its output interval, sign, and whether it holds a rate per area (m/day, times the element area) or a
+# volume (m3/day).
+COLUMN_FILE = "diag_column.csv"
+COLUMN_HEADER = "element,area_m2,flux_integral_m3,d_storage_m3"
+COLUMN_FLUXES = (("elevnetprcp", "DT_QE_PRCP", 1, True), ("elevetev", "DT_QE_ET", -1, True),
+                 ("elevettr", "DT_QE_ET", -1, True), ("eleqsurf", "DT_QE_SURF", -1, False),
+                 ("eleqsub", "DT_QE_SUB", -1, False))
 
 
 def updating():
@@ -129,6 +138,7 @@ def io_contract(out_dir, project):
 
 def gate_test():
     make("test_adjacency_fallback")
+    make("test_flux_integral")
     make("smoke_configd")
     make("shud")
     project = constraint("regression.project")
@@ -213,9 +223,9 @@ def check_stop_time(values):
 
 def compare_outputs(default_out, other_out, skip, gate, why):
     """Failure messages unless `other_out` holds the files of `default_out` with the same bytes, apart from
-    *.time.csv (wall-clock times), the diagnostics file and the names in `skip`."""
+    *.time.csv (wall-clock times), the diagnostics files and the names in `skip`."""
     names = [{name for name in os.listdir(out)
-              if name != DIAG_FILE and name not in skip and not name.endswith(".time.csv")}
+              if name not in (DIAG_FILE, COLUMN_FILE) and name not in skip and not name.endswith(".time.csv")}
              for out in (default_out, other_out)]
     failures = ["%s: written with or without %s only; %s." % (name, gate, why) for name in sorted(names[0] ^ names[1])]
     for name in sorted(names[0] & names[1]):
@@ -223,6 +233,129 @@ def compare_outputs(default_out, other_out, skip, gate, why):
             if a.read() != b.read():
                 failures.append("%s: changed by %s; %s." % (name, gate, why))
     return failures
+
+
+def read_column(path):
+    """diag_column.csv -> ([(element, area_m2, flux_integral_m3, d_storage_m3)], failures)."""
+    if not os.path.exists(path):
+        return [], ["%s was not written with SHUD_DIAG_CONSISTENCY=1 (#17)." % COLUMN_FILE]
+    with open(path, encoding="utf-8") as handle:
+        lines = handle.read().splitlines()
+    if not lines or lines[0] != COLUMN_HEADER:
+        return [], ["%s: the header is not `%s` (#17)." % (COLUMN_FILE, COLUMN_HEADER)]
+    rows, failures = [], []
+    for number, line in enumerate(lines[1:], 2):
+        fields = line.split(",")
+        try:
+            if len(fields) != 4:
+                raise ValueError
+            rows.append((int(fields[0]), float(fields[1]), float(fields[2]), float(fields[3])))
+        except ValueError:
+            failures.append("%s line %d is not `%s`: %r (#17)." % (COLUMN_FILE, number, COLUMN_HEADER, line))
+    if not rows and not failures:
+        failures.append("%s has no rows (#17)." % COLUMN_FILE)
+    return rows, failures
+
+
+def column_integrals(out_dir, project, cfg_text, days, elements):
+    """Per file of COLUMN_FLUXES: (run integral per element, run integral of the absolute value per element), in
+    m (rate per area) or m3 (volume). A file holds per-day values, one record per output interval DT (minutes):
+    the integral is the sum of the records times DT / 1440. Column j of a file is element j + 1."""
+    files, failures = {}, []
+    for name, key, _, _ in COLUMN_FLUXES:
+        path = os.path.join(out_dir, "%s.%s.dat" % (project, name))
+        match = re.search(r"(?m)^%s\s+(\S+)" % key, cfg_text)
+        if not match or float(match.group(1)) <= 0 or not os.path.exists(path):
+            failures.append("%s: not written (%s in %s.cfg.para); the column flux integral needs it (#17)."
+                            % (os.path.basename(path), key, project))
+            continue
+        step = float(match.group(1))
+        nvar, records = read_dat(path)
+        expected = days * 1440 / step
+        if nvar != elements or len(records) != expected:
+            failures.append("%s: %d columns and %d records; the column flux integral needs %d (elements) and %g "
+                            "(days * 1440 / %s) (#17)." % (os.path.basename(path), nvar, len(records), elements,
+                                                           expected, key))
+            continue
+        columns = list(zip(*records))
+        files[name] = ([sum(column) * step / 1440 for column in columns],
+                       [sum(map(abs, column)) * step / 1440 for column in columns])
+    return files, failures
+
+
+def column_volumes(rows, files):
+    """Per row of diag_column.csv: (element, V_files, gross, flux_integral_m3, d_storage_m3), all m3. V_files is the
+    integral of the column balance from the output files, gross the same with the absolute value of every record."""
+    volumes = []
+    for element, area, flux_integral, d_storage in rows:
+        j = element - 1
+        v_files = sum(sign * (area if per_area else 1.0) * files[name][0][j]
+                      for name, _, sign, per_area in COLUMN_FLUXES)
+        gross = sum((area if per_area else 1.0) * files[name][1][j] for name, _, _, per_area in COLUMN_FLUXES)
+        volumes.append((element, v_files, gross, flux_integral, d_storage))
+    return volumes
+
+
+def check_column_rows(rows, files):
+    """Failure message if there is no row or a row names an element that is not a column of the output files."""
+    if not rows:
+        return ["%s has no rows (#17)." % COLUMN_FILE]
+    count = min(len(files[name][0]) for name, _, _, _ in COLUMN_FLUXES)
+    outside = [element for element, _, _, _ in rows if not 1 <= element <= count]
+    if outside:
+        return ["%s: element %d is not a column of the output files (1..%d) (#17)." % (COLUMN_FILE, outside[0], count)]
+    return []
+
+
+def compare_column(rows, files, rel):
+    """Failure message unless, for every row, the column flux integral from the output files equals the solver's
+    own (flux_integral_m3) within rel of the element's gross volume (#17)."""
+    failures = check_column_rows(rows, files)
+    if failures:
+        return failures
+    bad, worst = 0, None
+    for element, v_files, gross, flux_integral, _ in column_volumes(rows, files):
+        mismatch = abs(v_files - flux_integral)
+        relative = mismatch / gross if gross > 0 else (0.0 if mismatch == 0 else math.inf)
+        if worst is None or not relative <= worst[0]:
+            worst = (relative, element, v_files, flux_integral, gross)
+        if not mismatch <= rel * gross:
+            bad += 1
+    if not bad:
+        return []
+    return ["column flux integral (#17): in %d of %d elements the integral of netprcp - evap - trans - Qsurf/A - "
+            "Qsub/A from the output files differs from the solver's own (flux_integral_m3 of %s) by more than %.1e "
+            "of the gross volume; largest relative mismatch %.3e at element %d (files %.9e m3, solver %.9e m3, "
+            "gross %.3e m3). A flux output must integrate the flux over the solver's internal steps."
+            % (bad, len(rows), COLUMN_FILE, rel, worst[0], worst[1], worst[2], worst[3], worst[4])]
+
+
+def check_column_count(rows, expected):
+    """Failure message unless diag_column.csv has exactly `expected` rows and that count is positive."""
+    if 0 < len(rows) == expected:
+        return []
+    return ["%s has %d rows; column_elements=%d in %s, and it must be positive (#17)."
+            % (COLUMN_FILE, len(rows), expected, DIAG_FILE)]
+
+
+def check_column(out_dir, project, days, values, cfg_text, rel):
+    """Column balance identity of the ledger run (#17); prints sum|d_storage - V_files| / sum gross, not gated."""
+    if "elements" not in values or "column_elements" not in values:
+        return ["%s has no key `elements` or `column_elements`; the column flux integral needs both (#17)."
+                % DIAG_FILE]
+    rows, failures = read_column(os.path.join(out_dir, COLUMN_FILE))
+    if not failures:
+        failures = check_column_count(rows, values["column_elements"])
+    files, missing = column_integrals(out_dir, project, cfg_text, days, int(values["elements"]))
+    failures = failures + missing or check_column_rows(rows, files)
+    if failures:
+        return failures
+    volumes = column_volumes(rows, files)
+    gross = sum(v[2] for v in volumes)
+    print("diagnostics (%s %d days): column balance of %d elements, sum|d_storage - V_files| / sum gross = %.3e "
+          "(not gated)" % (project, days, len(rows),
+                           sum(abs(v[4] - v[1]) for v in volumes) / gross if gross > 0 else math.nan))
+    return compare_column(rows, files, rel)
 
 
 def check_diagnostics(default_out, project, days):
@@ -247,7 +380,8 @@ def check_diagnostics(default_out, project, days):
     failures += check_purity(values)
     failures += check_stop_time(values)
     with open(os.path.join(ROOT, "input", project, project + ".cfg.para"), encoding="utf-8") as handle:
-        step_min = float(re.search(r"(?m)^MAX_SOLVER_STEP\s+(\S+)", handle.read()).group(1))
+        cfg_text = handle.read()
+    step_min = float(re.search(r"(?m)^MAX_SOLVER_STEP\s+(\S+)", cfg_text).group(1))
     rel = constraint("regression.ledger_rel")
     for ok, message in (
             (values["macro_steps"] == days * 1440 / step_min, "macro_steps is not days * 1440 / MAX_SOLVER_STEP"),
@@ -264,6 +398,7 @@ def check_diagnostics(default_out, project, days):
             failures.append("%s_residual_m3 %.3e exceeds %.1e of the gross volume %.3e m3: the two sides of "
                             "the interface book different fluxes." % (name, residual, rel, gross))
     failures += check_closure(values, rel)
+    failures += check_column(ledger_out, project, days, values, cfg_text, rel)
     ref_path = os.path.join(REFERENCE_DIR, project, PLATFORM, "diag_consistency.ref")
     if updating():
         if not failures:  # a run that breaks an invariant is not recorded

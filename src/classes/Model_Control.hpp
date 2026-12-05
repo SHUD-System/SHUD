@@ -24,6 +24,11 @@ private:
     int     Binary = 1;
     int     Ascii = 0;
     double  tau = 1440.;    // time unit in calculation. [min]
+    /* Flux slot (iFlux = 1): the file holds the time integral over the
+     * solver's accepted steps divided by the interval (#17); a state slot
+     * holds the mean of the values at the ends of the macro steps. */
+    int     Flux = 0;
+    double  WeightInterior = 0.; /* sum of the AccumulateFlux() weights since the last PrintData() */
     FILE    *fid_bin = NULL;
     FILE    *fid_asc = NULL;
     char    filea[MAXLEN] = {};
@@ -36,6 +41,7 @@ public:
     ~Print_Ctrl();
     void    open_file(int a, int b);
     void    PrintData (double dt, double t);
+    void    AccumulateFlux(double w);
     void    setHeader(const char *s);
     void    Init(long st, int n, const char *s, int dt, double *x, int iFlux);
     void    Init(long st, int n, const char *s, int dt, double *x, int iFlux, int *flag);
@@ -49,6 +55,7 @@ public:
     void    InitIJ(long st, int n, const char *s, int dt, double *x_flat, int j, int iFlux);
     void    InitIJ(long st, int n, const char *s, int dt, double *x_flat, int j, int iFlux, int *flag);
 private:
+    void    setFlux(int iFlux);
     void    fun_printASCII(double t, double dt);
     void    fun_printBINARY(double t, double dt);
     void    close_file();
@@ -139,6 +146,7 @@ public:
     Control_Data();
     ~Control_Data();
     void ExportResults(double t);
+    void AccumulateFluxes(double w);
     void updateSimPeriod(double day0, double day1);
     void read(const char *fn);
     void write(const char *fn);

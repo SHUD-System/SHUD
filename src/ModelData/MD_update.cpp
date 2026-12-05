@@ -92,11 +92,11 @@ void Model_Data::summary (N_Vector udata){
         }
     }
 }
-/* Recompute the flux/gather caches from Y(tout) before ExportResults
- * so the output buffers registered with PCtrl (QrivDown, QrivUp,
+/* Recompute the flux/gather caches from the accepted state Y(t) so the
+ * output buffers registered with PCtrl (QrivDown, QrivUp,
  * QrivSurf, QrivSub, QLakeRivIn, QLakeRivOut, QLakeSurf, QLakeSub,
  * qLakeEvap, qLakePrcp, Qe2r_Surf, Qe2r_Sub, qEle*, QeleSubTot,
- * QeleSurfTot, etc.) hold values derived from Y(tout), NOT whatever
+ * QeleSurfTot, etc.) hold values derived from Y(t), NOT whatever
  * the last internal-step f() left behind: its time is within round-off
  * of tout, but its state is a trial state of the solver's iteration (a
  * Newton iterate, or one perturbed for a difference-quotient Jacobian
@@ -130,24 +130,31 @@ void Model_Data::summary (N_Vector udata){
  * start of each macro step: with SHUD_DIAG_RHS_REPEAT=1, four extra
  * f() calls must leave every output unchanged.
  *
+ * Called at every node of a macro step (#17): at the end of each
+ * accepted internal step before tnext (integrate_macro_step() in
+ * shud.cpp, followed by CS.AccumulateFluxes()) and at tnext, between
+ * summary(udata) and CS.ExportResults(t).
+ *
  * Under SHUD_ENABLE_DIAGNOSTICS builds, the shud_diag::ScopeTimer
- * buckets inside rhs_flux also count this extra call; subtract one
- * call per output step in post-processing if exact attribution is
- * needed. Default builds are unaffected.
+ * buckets inside rhs_flux also count these extra calls; subtract one
+ * call per accepted solver step (cvode_stats.txt nst) in
+ * post-processing if exact attribution is needed. Default builds are
+ * unaffected.
  *
  * `nFCall` is NOT incremented: this is a cache refresh for output,
  * not a CVODE-driven RHS evaluation, and nFCall counts only
  * solver-internal f() invocations.
  *
- * Deliberately not wrapped in shud_profile or shud_diag timers —
- * recompute time is attributed to t_other (not t_RHS_total) so the
- * profile decomposition stays interpretable.
+ * Deliberately not wrapped in shud_profile or shud_diag timers, so it
+ * is never counted in t_RHS_total: the calls at interior nodes fall in
+ * t_CVODE_raw (hence t_CVODE_internal), the call at tnext in t_other.
  *
  * Scope: called only from the coupled-mode main loop (SHUD() in
  * shud.cpp). Uncoupled mode (SHUD_uncouple(), `-g` CLI flag) runs 5
  * split CVode integrations, each with its own internal-step cache,
- * and does NOT call this helper; do not use `-g` for runs that
- * require bitwise-reproducible output.
+ * and does NOT call this helper; its flux outputs are the values the
+ * last internal f() call left at the end of each macro step. Do not
+ * use `-g` for runs that require bitwise-reproducible output.
  */
 void Model_Data::recompute_for_output(N_Vector udata, double t){
     double *Y = N_VGetArrayPointer(udata);
