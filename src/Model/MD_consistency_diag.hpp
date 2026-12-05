@@ -43,6 +43,7 @@
  *                              qEleNetPrep of a land element differs, bit
  *                              for bit, from the value ET() set (#16)
  *   elements                   NumEle, the columns of an element output file
+ *   column_elements            rows of diag_column.csv
  *
  * SHUD_DIAG_CONSISTENCY also writes <outpath>/diag_column.csv (#17), one row
  * per land element without boundary condition or source term (iBC == 0,
@@ -132,6 +133,7 @@ public:
         snow_before.assign(MD->yEleSnow, MD->yEleSnow + MD->NumEle);
         for (int i = 0; i < MD->NumEle; i++) {
             if (is_land(i)) land_elements++;
+            if (in_column(i)) column_elements++;
             for (int j = 0; j < 3; j++) {
                 if (is_landland_edge(i, j)) landland_edges++;
             }
@@ -312,6 +314,7 @@ private:
         put(fp, "landlake_surf_gross_m3", landlake_surf_gross);
         fprintf(fp, "et_inputs_changed_steps=%ld\n", et_inputs_changed_steps);
         fprintf(fp, "elements=%d\n", MD->NumEle);
+        fprintf(fp, "column_elements=%d\n", column_elements);
     }
 
     Model_Data *MD;
@@ -323,6 +326,7 @@ private:
     double dt = 0.; /* min; set by after_et(), read by after_cvode() in the same macro step */
 
     int land_elements = 0;
+    int column_elements = 0; /* rows of diag_column.csv */
     std::vector<double> canopy_before, snow_before; /* stores before ET(), m */
     double prcp = 0., netprcp = 0., canopy_evap = 0., d_canopy = 0., d_snow = 0.; /* m3 */
 
