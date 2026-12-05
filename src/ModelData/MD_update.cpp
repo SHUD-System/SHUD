@@ -97,8 +97,8 @@ void Model_Data::summary (N_Vector udata){
  * QrivSurf, QrivSub, QLakeRivIn, QLakeRivOut, QLakeSurf, QLakeSub,
  * qLakeEvap, qLakePrcp, Qe2r_Surf, Qe2r_Sub, qEle*, QeleSubTot,
  * QeleSurfTot, etc.) hold values derived from Y(tout), NOT whatever
- * the last internal-step f() left behind at t_internal != tout under
- * CV_NORMAL mode.
+ * the last internal-step f() left behind: its time is within round-off
+ * of tout, but its state is a Newton iterate, not the accepted Y(tout).
  *
  * Mechanics: re-run the full RHS chain `rhs_update -> rhs_flux ->
  * rhs_apply` exactly once at (Y, t)=(udata, t) using a local scratch

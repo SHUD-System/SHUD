@@ -24,7 +24,7 @@
  * [sf n1 | us n1 | gw n1 | riv n2 | lake n3] (see functions.hpp) with
  * n1=NumEle, n2=NumRiv, n3=NumLake. It NEVER touches the uYsf/uYus/uYgw
  * RHS scratch globals (in the coupled driver those hold the last internal
- * f() trial evaluation at t_internal != tout). No code here lives on the
+ * f() trial evaluation, a Newton iterate near tout). No code here lives on the
  * RHS f() call path. The lake slice is not tracked.
  * ===================================================================== */
 

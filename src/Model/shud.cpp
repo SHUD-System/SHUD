@@ -378,8 +378,9 @@ double SHUD(FileIn *fin, FileOut *fout){
             /* Recompute river/lake/element flux caches
              * from Y(tout) before ExportResults fires PrintData.
              * Otherwise the output would read the side-effect
-             * cache left by CVODE's last internal-step f() at
-             * t_internal != tout, which is not deterministic. */
+             * cache left by CVODE's last internal-step f(): its time
+             * is within round-off of tout, but its state is a Newton
+             * iterate, not the accepted Y(tout). */
             MD->recompute_for_output(udata, t);
             {
 #ifdef SHUD_ENABLE_PROFILE

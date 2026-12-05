@@ -25,7 +25,8 @@
  *   residual_m3          prcp - netprcp - canopy_evap - d_canopy - d_snow
  *   residual_frac_prcp   residual_m3 / prcp_m3 (0 when there is none)
  *   cvode_overshoot_steps    macro steps after which CVODE's internal time
- *                            is past the output time tnext
+ *                            is past the output time tnext; must be 0
+ *                            (stop time, #18)
  *   cvode_max_overshoot_min  largest such excess, minutes
  *   landland_edges             edges shared by two land elements
  *   landland_sub_residual_m3   sum of |Q_ij + Q_ji| * dt, subsurface flux
@@ -176,9 +177,10 @@ public:
         repeat_calls++;
     }
 
-    /* Called right after CVode() returned for the output time tnext. In
-     * CV_NORMAL mode CVODE steps past tnext and interpolates back, so the
-     * model arrays written by its last f() call belong to a later time.
+    /* Called right after CVode() returned for the output time tnext. With
+     * tnext as the stop time CVODE does not step past tnext, so the model
+     * arrays written by its last f() call belong to the last Newton
+     * iterate of the step that ends at tnext.
      * The rates ET() set must still hold their values on the land elements:
      * f() reads them for the whole step. */
     void after_cvode(void *mem, double tnext) {
