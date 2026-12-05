@@ -11,6 +11,8 @@ import re
 
 from common import run, tool
 
+CPP_EXT = (".c", ".cc", ".cpp", ".cxx", ".h", ".hpp")
+
 
 def check_naming(files, suffix_regex, scratch_dirs):
     """Reject version-suffix file names and scratchpad directories."""
@@ -63,8 +65,26 @@ def check_complexity(root, paths, limit, baseline):
     return failures
 
 
+def cpp_files(root, paths):
+    """C/C++ files under `paths`, sorted by path without regard to case."""
+    found = []
+    for path in paths:
+        for folder, _, names in os.walk(os.path.join(root, path)):
+            found += [os.path.relpath(os.path.join(folder, name), root) for name in names if name.endswith(CPP_EXT)]
+    return sorted(found, key=lambda rel: (rel.lower(), rel))
+
+
 def duplicate_rate(root, paths):
-    out = run([tool("lizard"), "-l", "cpp", "-Eduplicate"] + paths, cwd=root, check=False).stdout
+    """Duplicate rate lizard reports for the C/C++ files under `paths`.
+
+    The rate depends on the order lizard scans the files in (3.12% to 3.73% for one
+    tree), and a directory walk follows the file system: the same commit passed on
+    one checkout and failed on another. cpp_files fixes the order.
+    """
+    files = cpp_files(root, paths)
+    if not files:
+        return None
+    out = run([tool("lizard"), "-l", "cpp", "-Eduplicate"] + files, cwd=root, check=False).stdout
     match = re.search(r"Total duplicate rate:\s*([0-9.]+)%", out)
     return float(match.group(1)) if match else None
 
