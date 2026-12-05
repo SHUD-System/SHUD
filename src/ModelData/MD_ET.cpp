@@ -25,7 +25,7 @@ void Model_Data::updateforcing(double t){
 //    tsd_RL.movePointer(t);
     for(i = 0; i < NumEle; i++){
         /* updateElement writes Ele[i].u_effKH / u_satn
-         * / Kmax / u_deficit / u_theta / u_satKr / u_phius / u_effkInfi
+         * / Kmax / u_deficit / u_theta / u_satKr / u_effkInfi
          * (member method on AoS); sync_hot_dynamic(i) refreshes the SoA
          * mirror of the subset that the RHS reads afterwards. */
         Ele[i].updateElement(uYsf[i], uYus[i], uYgw[i]);

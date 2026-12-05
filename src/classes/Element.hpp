@@ -105,7 +105,6 @@ public:
     double u_theta; /* Soil moisture content [m3/m3] */ 
 private:
     /* Infiltration */
-    double u_phius; /* pressure head of the unsat zone from zmin*/
     double u_Ginfi; /* Gradient to infiltration*/
     double u_satKr; /* ratio to effective Infiltration K */
     double u_effkInfi; /* Effective K for infiltration */

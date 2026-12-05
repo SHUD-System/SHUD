@@ -61,7 +61,7 @@ OpenMP CPU acceleration. MODIFICATIONS/ADDITIONS from v2.0 (developed under the 
       - `SHUD_ENABLE_OPENMP_RHS=0`: serial RHS.
       - `SHUD_NVEC_HYBRID=0`: refused unless `SHUD_ALLOW_CONFIG_D=1`, because the output would depend on the number of threads.
    5. A plain `make` builds the serial model (`make all`).
-   6. New targets: `make shud_asan` (AddressSanitizer + UndefinedBehaviorSanitizer build), `make libshud.a`, and the self-tests `make smoke_configd`, `make test_adjacency_fallback`.
+   6. New targets: `make shud_asan` (AddressSanitizer + UndefinedBehaviorSanitizer build), `make libshud.a`, and the self-tests `make smoke_configd`, `make test_adjacency_fallback`. Added `make test_satkfun` to verify the conductivity ratio.
 3. Run.
    1. `NUM_OPENMP` in `.cfg.para` sets the number of threads of the CVODE vector layer.
    2. The environment variable `SHUD_RHS_THREADS` sets the number of threads of the RHS. If it is not set, `NUM_OPENMP` is used (`OMP_NUM_THREADS` in the serial-vector build).

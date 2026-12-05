@@ -251,7 +251,6 @@ void _Element::updateLakeElement(){
     u_satn = 1.;
     u_theta = ThetaS;
     u_satKr = 1.0;
-    u_phius = 0.;
     u_effkInfi = infKsatV;
 }
 void _Element::updateElement(double Ysurf, double Yunsat, double Ygw){
@@ -269,17 +268,13 @@ void _Element::updateElement(double Ysurf, double Yunsat, double Ygw){
     if(u_satn > 0.99 ){
         u_satn = 1.0;
         u_satKr = 1.0;
-        u_phius = 0.;
         u_theta = ThetaS;
     }else if(u_satn <= ZERO){
         u_satn = 0.;
         u_satKr = 0.;
-        u_phius = MINPSI;
         u_theta = ThetaR;
     }else{
         u_satKr = satKfun(u_satn, Beta);
-        u_phius = sat2psi(u_satn, Alpha, Beta);
-        u_phius = max(MINPSI, u_phius);
     }
     u_effkInfi = infKsatV * (1 - hAreaF) + u_satn * macKsatV * hAreaF ;
 #ifdef DEBUG
