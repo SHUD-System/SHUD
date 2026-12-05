@@ -330,15 +330,22 @@ def compare_column(rows, files, rel):
             % (bad, len(rows), COLUMN_FILE, rel, worst[0], worst[1], worst[2], worst[3], worst[4])]
 
 
+def check_column_count(rows, expected):
+    """Failure message unless diag_column.csv has exactly `expected` rows and that count is positive."""
+    if 0 < len(rows) == expected:
+        return []
+    return ["%s has %d rows; column_elements=%d in %s, and it must be positive (#17)."
+            % (COLUMN_FILE, len(rows), expected, DIAG_FILE)]
+
+
 def check_column(out_dir, project, days, values, cfg_text, rel):
     """Column balance identity of the ledger run (#17); prints sum|d_storage - V_files| / sum gross, not gated."""
     if "elements" not in values or "column_elements" not in values:
         return ["%s has no key `elements` or `column_elements`; the column flux integral needs both (#17)."
                 % DIAG_FILE]
     rows, failures = read_column(os.path.join(out_dir, COLUMN_FILE))
-    if not failures and not 0 < len(rows) == values["column_elements"]:
-        failures.append("%s has %d rows; column_elements=%d in %s, and it must be positive (#17)."
-                        % (COLUMN_FILE, len(rows), values["column_elements"], DIAG_FILE))
+    if not failures:
+        failures = check_column_count(rows, values["column_elements"])
     files, missing = column_integrals(out_dir, project, cfg_text, days, int(values["elements"]))
     failures = failures + missing or check_column_rows(rows, files)
     if failures:

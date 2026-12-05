@@ -100,14 +100,15 @@
  *     and INTERFACES with their comments; the functions read_keys,
  *     compare_ledger, check_closure, check_purity, compare_outputs,
  *     read_column, column_integrals, column_volumes, check_column_rows,
- *     compare_column, check_column and check_diagnostics; the call of
+ *     compare_column, check_column_count, check_column and
+ *     check_diagnostics; the call of
  *     check_diagnostics, so that gate_regress ends with `return failures`
  *     again; the parameter extra_env of run_case and the line that uses it;
  *     in gate_coverage, the `--exclude` of this header and the comment above
  *     the gcovr call, which fits on one line again;
  *   - the `ledger` dict and the "ledger tolerance", "ledger closure",
- *     "right-hand side purity" and "column flux integral" rows in
- *     tools/ci/test_guardrails.py;
+ *     "right-hand side purity", "column flux integral" and the two
+ *     "column row count" rows in tools/ci/test_guardrails.py;
  *   - regression.ledger_rel, with its comment, in constraints.yaml;
  *   - tests/reference/ccw/<platform>/diag_consistency.ref. */
 
