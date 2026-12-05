@@ -7,7 +7,8 @@
  *
  * Two gates, strict `=1` as in MD_osc_diag.hpp, read once at construction:
  *   SHUD_DIAG_CONSISTENCY=1  read-only; every model output stays identical.
- *   SHUD_DIAG_RHS_REPEAT=1   calls f() four times before each CVode call;
+ *   SHUD_DIAG_RHS_REPEAT=1   calls f() four times before the first CVode
+ *                            call of each macro step;
  *                            the model outputs stay identical as long as
  *                            f() is a function of (t, y) and the frozen
  *                            step inputs (#16); nfcall.txt counts the calls.

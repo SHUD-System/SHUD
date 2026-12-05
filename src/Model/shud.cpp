@@ -429,7 +429,10 @@ double SHUD(FileIn *fin, FileOut *fout){
              * is within round-off of tout, but its state is a trial
              * state of the solver's iteration (a Newton iterate, or
              * one perturbed for a difference-quotient Jacobian
-             * product), not the accepted Y(tout). */
+             * product), not the accepted Y(tout). This is the last
+             * node of the macro step (#17): PrintData gives it the
+             * weight the interior nodes of integrate_macro_step() left,
+             * 1.0 when the solver took one internal step. */
             MD->recompute_for_output(udata, t);
             {
 #ifdef SHUD_ENABLE_PROFILE

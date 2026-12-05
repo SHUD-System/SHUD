@@ -30,9 +30,10 @@ PURITY_KEYS = {
                                "during CVode",
 }
 INTERFACES = ("landland_sub", "landland_surf", "landlake_sub", "landlake_surf")
-# diag_column.csv (#17): per land element without boundary or source term, the solver's own integral of the column
-# storage derivative. The five output files of the column balance: file, cfg key of its output interval, sign, and
-# whether it holds a rate per area (m/day, times the element area) or a volume (m3/day).
+# diag_column.csv (#17): per land element without boundary or source term, the sum over the accepted internal steps of
+# step length times the column storage derivative at the accepted state. The five output files of the column balance:
+# file, cfg key of its output interval, sign, and whether it holds a rate per area (m/day, times the element area) or a
+# volume (m3/day).
 COLUMN_FILE = "diag_column.csv"
 COLUMN_HEADER = "element,area_m2,flux_integral_m3,d_storage_m3"
 COLUMN_FLUXES = (("elevnetprcp", "DT_QE_PRCP", 1, True), ("elevetev", "DT_QE_ET", -1, True),
@@ -330,7 +331,7 @@ def compare_column(rows, files, rel):
 
 
 def check_column(out_dir, project, days, values, cfg_text, rel):
-    """Column balance identity of the ledger run (#17); prints the step residual seen through the files."""
+    """Column balance identity of the ledger run (#17); prints sum|d_storage - V_files| / sum gross, not gated."""
     if "elements" not in values or "column_elements" not in values:
         return ["%s has no key `elements` or `column_elements`; the column flux integral needs both (#17)."
                 % DIAG_FILE]
