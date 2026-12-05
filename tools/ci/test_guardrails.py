@@ -96,6 +96,10 @@ def cases(tmp):
     pure = dict.fromkeys(runtime_checks.PURITY_KEYS, 0)
     yield ("right-hand side purity", runtime_checks.check_purity(dict(pure, rhs_aba_differing=1)),
            runtime_checks.check_purity(pure))
+    stopped = {"cvode_overshoot_steps": 0, "cvode_max_overshoot_min": 0.0}
+    yield ("macro-step stop time",
+           runtime_checks.check_stop_time(dict(stopped, cvode_overshoot_steps=1, cvode_max_overshoot_min=2.5)),
+           runtime_checks.check_stop_time(stopped))
     yield ("coverage floor", runtime_checks.check_coverage(49.0, 54.0, 80),
            runtime_checks.check_coverage(54.2, 54.0, 80))
 
