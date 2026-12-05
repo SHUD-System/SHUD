@@ -18,10 +18,11 @@ PLATFORM = "darwin" if sys.platform == "darwin" else "linux"
 CONTRACT_DIR = os.path.join(ROOT, "tests", "io_contract")
 STATE_FILES = ("eleysurf", "eleyunsat", "eleygw", "rivystage")
 # diag_consistency.txt (src/Model/MD_consistency_diag.hpp): the volumes and counts compared with the reference,
-# the counts that must be 0 (#16), and the interfaces whose residual must stay at rounding level of the gross volume.
+# the counts that must be 0 (#16, #18), and the interfaces whose residual must stay at rounding level of the gross
+# volume.
 DIAG_FILE = "diag_consistency.txt"
 LEDGER_KEYS = ("prcp_m3", "netprcp_m3", "canopy_evap_m3", "d_canopy_m3", "d_snow_m3", "residual_m3")
-COUNT_KEYS = ("land_elements", "landland_edges", "lakes", "cvode_overshoot_steps")
+COUNT_KEYS = ("land_elements", "landland_edges", "lakes")
 PURITY_KEYS = {
     "rhs_repeat_differing": "the right-hand side gave a different DY when called twice at the same (t, y)",
     "rhs_aba_differing": "the right-hand side gave a different DY at (t, yA) after a call at another state yB",
@@ -200,6 +201,16 @@ def check_purity(values):
             % (key, values[key], message) for key, message in PURITY_KEYS.items() if values[key] != 0]
 
 
+def check_stop_time(values):
+    """Failure message if CVODE's internal time ended past the end of a macro step: the inputs frozen for the
+    step would be integrated into the next one."""
+    if values["cvode_overshoot_steps"] == 0:
+        return []
+    return ["cvode_overshoot_steps=%d (largest excess %.3e min): CVODE integrated past the end of the macro step "
+            "(#18). Set the stop time with CVodeSetStopTime(mem, tnext) before every CVode call."
+            % (values["cvode_overshoot_steps"], values["cvode_max_overshoot_min"])]
+
+
 def compare_outputs(default_out, other_out, skip, gate, why):
     """Failure messages unless `other_out` holds the files of `default_out` with the same bytes, apart from
     *.time.csv (wall-clock times), the diagnostics file and the names in `skip`."""
@@ -234,6 +245,7 @@ def check_diagnostics(default_out, project, days):
     failures += compare_outputs(default_out, repeat_out, ("nfcall.txt",), "SHUD_DIAG_RHS_REPEAT=1",
                                 "the right-hand side depends on its call history (#16)")
     failures += check_purity(values)
+    failures += check_stop_time(values)
     with open(os.path.join(ROOT, "input", project, project + ".cfg.para"), encoding="utf-8") as handle:
         step_min = float(re.search(r"(?m)^MAX_SOLVER_STEP\s+(\S+)", handle.read()).group(1))
     rel = constraint("regression.ledger_rel")

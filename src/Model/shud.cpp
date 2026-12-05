@@ -319,6 +319,12 @@ double SHUD(FileIn *fin, FileOut *fout){
                      * t_CVODE_internal bucket. */
                     shud_profile::Timer _t_cvode("t_CVODE_raw");
 #endif
+                    /* Stop at tnext: the forcing and the ET rates frozen
+                     * for this step must not be integrated past its end
+                     * (#18). Set on every step: a CVode call that returns
+                     * at tout == tstop keeps the old stop time. */
+                    flag = CVodeSetStopTime(mem, tnext);
+                    check_flag(&flag, "CVodeSetStopTime", 1);
                     flag = CVode(mem, tnext, udata, &t, CV_NORMAL);
                     check_flag(&flag, "CVode", 1);
                     cdiag.after_cvode(mem, tnext);
@@ -372,8 +378,11 @@ double SHUD(FileIn *fin, FileOut *fout){
             /* Recompute river/lake/element flux caches
              * from Y(tout) before ExportResults fires PrintData.
              * Otherwise the output would read the side-effect
-             * cache left by CVODE's last internal-step f() at
-             * t_internal != tout, which is not deterministic. */
+             * cache left by CVODE's last internal-step f(): its time
+             * is within round-off of tout, but its state is a trial
+             * state of the solver's iteration (a Newton iterate, or
+             * one perturbed for a difference-quotient Jacobian
+             * product), not the accepted Y(tout). */
             MD->recompute_for_output(udata, t);
             {
 #ifdef SHUD_ENABLE_PROFILE
