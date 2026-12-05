@@ -129,6 +129,7 @@ def io_contract(out_dir, project):
 
 def gate_test():
     make("test_adjacency_fallback")
+    make("test_satkfun")
     make("smoke_configd")
     make("shud")
     project = constraint("regression.project")

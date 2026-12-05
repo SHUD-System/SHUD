@@ -595,6 +595,16 @@ test_adjacency_fallback: check_sundials tests/test_adjacency_fallback.cpp $(SRC)
 	@DYLD_LIBRARY_PATH=$(LIB_SUN) tests/test_adjacency_fallback && echo 'OK: adjacency fallback unit test PASS' || (echo 'FAIL: adjacency fallback unit test'; exit 1)
 
 # -----------------------------------------------------------------
+# test_satkfun — unit test of the conductivity ratio
+# -----------------------------------------------------------------
+# Checks the closed-form value, range and monotonicity of satKfun().
+.PHONY: test_satkfun
+test_satkfun: check_sundials tests/test_satkfun.cpp $(SRC) $(SRC_H)
+	@echo '...Compiling test_satkfun ...'
+	$(CXX) $(SHUD_BUILD_CFLAGS) $(INCLUDES) -I tests $(LIBRARIES) $(RPATH) -o tests/test_satkfun tests/test_satkfun.cpp $(SHUD_SRC_NOMAIN) $(LK_FLAGS)
+	@echo '...Running test_satkfun (expect PASS) ...'
+	@DYLD_LIBRARY_PATH=$(LIB_SUN) tests/test_satkfun
+# -----------------------------------------------------------------
 # libshud.a — the SHUD sources without main.cpp, as a static library
 # -----------------------------------------------------------------
 # For programs that need the Model_Data interface (loadinput, initialize,
