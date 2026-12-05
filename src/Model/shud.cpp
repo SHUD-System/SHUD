@@ -319,6 +319,12 @@ double SHUD(FileIn *fin, FileOut *fout){
                      * t_CVODE_internal bucket. */
                     shud_profile::Timer _t_cvode("t_CVODE_raw");
 #endif
+                    /* Stop at tnext: the forcing and the ET rates frozen
+                     * for this step must not be integrated past its end
+                     * (#18). Set on every step: a CVode call that returns
+                     * at tout == tstop keeps the old stop time. */
+                    flag = CVodeSetStopTime(mem, tnext);
+                    check_flag(&flag, "CVodeSetStopTime", 1);
                     flag = CVode(mem, tnext, udata, &t, CV_NORMAL);
                     check_flag(&flag, "CVode", 1);
                     cdiag.after_cvode(mem, tnext);
