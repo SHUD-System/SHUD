@@ -120,9 +120,12 @@ static void emit_numa_token(void){
 static const long MAX_STEPS_PER_MACRO_STEP = 1000000L;
 
 /* Integrate from *t to tnext, one internal step per CVode call; on
- * return *t == tnext exactly. */
-static void integrate_macro_step(void *mem, N_Vector udata, double tnext, double *t){
+ * return *t == tnext exactly. cdiag sees the end of every accepted step
+ * (no-op unless its gate is on). */
+static void integrate_macro_step(void *mem, N_Vector udata, double tnext, double *t,
+                                 ConsistencyDiag &cdiag){
     const double t0 = *t;
+    double t_prev = *t;
     long nstep = 0;
     /* Stop at tnext: the forcing and the ET rates frozen for this step
      * must not be integrated past its end (#18). Set for every macro
@@ -138,10 +141,16 @@ static void integrate_macro_step(void *mem, N_Vector udata, double tnext, double
                     nstep, t0, tnext, *t);
             myexit(ERRCVODE);
         }
+        t_prev = *t;
         flag = CVode(mem, tnext, udata, t, CV_ONE_STEP);
         check_flag(&flag, "CVode", 1);
         nstep++;
+        if (*t < tnext) cdiag.column_node(*t - t_prev, *t, udata);
     }
+    /* The step that ends at tnext: after_cvode() first, it reads the
+     * arrays CVODE's own last f() call left. */
+    cdiag.after_cvode(mem, tnext);
+    cdiag.column_node(*t - t_prev, *t, udata);
 }
 
 double SHUD(FileIn *fin, FileOut *fout){
@@ -303,7 +312,7 @@ double SHUD(FileIn *fin, FileOut *fout){
         diag.begin(mem, udata, fout->projectname, MD->CS.SolverStep,
                    MD->NumEle, MD->NumRiv, fout->outpath);
     }
-    ConsistencyDiag cdiag(MD, fout->outpath);
+    ConsistencyDiag cdiag(MD, udata, fout->outpath);
     {
 #ifdef SHUD_ENABLE_PROFILE
         /* t_wall_total wraps the main solver loop
@@ -351,8 +360,7 @@ double SHUD(FileIn *fin, FileOut *fout){
                      * t_CVODE_internal bucket. */
                     shud_profile::Timer _t_cvode("t_CVODE_raw");
 #endif
-                    integrate_macro_step(mem, udata, tnext, &t);
-                    cdiag.after_cvode(mem, tnext);
+                    integrate_macro_step(mem, udata, tnext, &t, cdiag);
                 }
             }
             /* Per-interval diagnostic sample at the

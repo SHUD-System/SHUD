@@ -100,6 +100,11 @@ def cases(tmp):
     yield ("macro-step stop time",
            runtime_checks.check_stop_time(dict(stopped, cvode_overshoot_steps=1, cvode_max_overshoot_min=2.5)),
            runtime_checks.check_stop_time(stopped))
+    # One element of area 4: V_files = 4 * (2 - 0.5 - 0.25) - 1 - 0.5 = 3.5 m3, gross 12.5 m3.
+    column = {name: ([value], [value]) for name, value in
+              zip([f[0] for f in runtime_checks.COLUMN_FLUXES], (2.0, 0.5, 0.25, 1.0, 0.5))}
+    yield ("column flux integral", runtime_checks.compare_column([(1, 4.0, 3.5 + 1e-6, 3.4)], column, 1e-9),
+           runtime_checks.compare_column([(1, 4.0, 3.5, 3.4)], column, 1e-9))
     yield ("coverage floor", runtime_checks.check_coverage(49.0, 54.0, 80),
            runtime_checks.check_coverage(54.2, 54.0, 80))
 

@@ -2,7 +2,8 @@
 #define MD_CONSISTENCY_DIAG_HPP
 /* Consistency diagnostics of the coupled solver loop (issue #14): an
  * acceptance tool for the fixes under #13 that does not depend on the model's
- * own output files. Default off. Driven by one-line hooks in SHUD().
+ * own output files. Default off. Driven by one-line hooks in SHUD() and
+ * integrate_macro_step() (shud.cpp).
  *
  * Two gates, strict `=1` as in MD_osc_diag.hpp, read once at construction:
  *   SHUD_DIAG_CONSISTENCY=1  read-only; every model output stays identical.
@@ -41,6 +42,16 @@
  *   et_inputs_changed_steps    macro steps after which qEleE_IC or
  *                              qEleNetPrep of a land element differs, bit
  *                              for bit, from the value ET() set (#16)
+ *   elements                   NumEle, the columns of an element output file
+ *
+ * SHUD_DIAG_CONSISTENCY also writes <outpath>/diag_column.csv (#17), one row
+ * per land element without boundary condition or source term (iBC == 0,
+ * iSS == 0): element (1-based), area_m2, flux_integral_m3 = area * sum over
+ * the accepted internal steps of h * dS/dt at the step's end, d_storage_m3 =
+ * area * (S at run end - S at start), with S = Ysf + Sy * (Yus + Ygw) and
+ * dS/dt evaluated as recompute_for_output() does; numbers are %.17g.
+ * `make regress` compares flux_integral_m3 with the same integral from the
+ * five output files of the column balance.
  *
  * Interface fluxes: QeleSubAt(i, j) and QeleSurfAt(i, j) are m3/min, positive
  * out of element i through edge j (rhs_apply subtracts their sum from the
@@ -80,17 +91,21 @@
  *
  * Removal (when #13 closes): delete
  *   - this header;
- *   - the six lines in src/Model/shud.cpp that include it or name cdiag;
- *   - in tools/ci/runtime_checks.py: the constants DIAG_FILE, LEDGER_KEYS,
- *     COUNT_KEYS, PURITY_KEYS and INTERFACES with their comment; the
- *     functions read_keys, compare_ledger, check_closure, check_purity,
- *     compare_outputs and check_diagnostics; the call of
+ *   - the lines in src/Model/shud.cpp that include it or name cdiag, and
+ *     the parameter cdiag of integrate_macro_step();
+ *   - in tools/ci/runtime_checks.py: the constants DIAG_FILE, COLUMN_FILE,
+ *     COLUMN_HEADER, COLUMN_FLUXES, LEDGER_KEYS, COUNT_KEYS, PURITY_KEYS
+ *     and INTERFACES with their comments; the functions read_keys,
+ *     compare_ledger, check_closure, check_purity, compare_outputs,
+ *     read_column, column_integrals, column_volumes, check_column_rows,
+ *     compare_column, check_column and check_diagnostics; the call of
  *     check_diagnostics, so that gate_regress ends with `return failures`
  *     again; the parameter extra_env of run_case and the line that uses it;
  *     in gate_coverage, the `--exclude` of this header and the comment above
  *     the gcovr call, which fits on one line again;
- *   - the `ledger` dict and the "ledger tolerance", "ledger closure" and
- *     "right-hand side purity" rows in tools/ci/test_guardrails.py;
+ *   - the `ledger` dict and the "ledger tolerance", "ledger closure",
+ *     "right-hand side purity" and "column flux integral" rows in
+ *     tools/ci/test_guardrails.py;
  *   - regression.ledger_rel, with its comment, in constraints.yaml;
  *   - tests/reference/ccw/<platform>/diag_consistency.ref. */
 
@@ -108,7 +123,7 @@ class ConsistencyDiag {
 public:
     /* Constructed after the initial condition is loaded, so the snapshot
      * holds the canopy and snow stores before the first ET() call. */
-    ConsistencyDiag(Model_Data *md, const char *out_dir)
+    ConsistencyDiag(Model_Data *md, N_Vector y0, const char *out_dir)
         : MD(md), outpath(out_dir),
           consistency_on(osc_diag_env_is_1("SHUD_DIAG_CONSISTENCY")),
           repeat_on(osc_diag_env_is_1("SHUD_DIAG_RHS_REPEAT")) {
@@ -121,6 +136,12 @@ public:
                 if (is_landland_edge(i, j)) landland_edges++;
             }
         }
+        column_dy.assign(MD->NumY, 0.);
+        column_integral.assign(MD->NumEle, 0.);
+        column_start.assign(MD->NumEle, 0.);
+        const double *Y0 = N_VGetArrayPointer(y0);
+        for (int i = 0; i < MD->NumEle; i++) column_start[i] = column_storage(Y0, i);
+        column_end = column_start;
     }
 
     /* Canopy and snow water ledger of one macro step. Called right after
@@ -203,7 +224,30 @@ public:
         land_lake();
     }
 
-    /* Write diag_consistency.txt. Called once, after the loop. */
+    /* Column balance (#17). Called at the end of every accepted internal
+     * step, (t, y) the accepted state and h the step length in minutes; for
+     * the step that ends at tnext after after_cvode(), which must see the
+     * arrays CVODE's own last f() call left. Evaluates the right-hand side
+     * as recompute_for_output() does, not through f(), which would count
+     * the call in nfcall.txt. f() rewrites every array this writes (#16), so
+     * the trajectory does not change. DY is m/min. */
+    void column_node(double h, double t, N_Vector y) {
+        if (!consistency_on) return;
+        double *Y = N_VGetArrayPointer(y); /* rhs_update() only reads it */
+        double *DY = column_dy.data();
+        MD->rhs_update(Y, DY, t);
+        MD->rhs_flux(t);
+        MD->rhs_apply(DY, t);
+        const int n = MD->NumEle;
+        for (int i = 0; i < n; i++) {
+            if (!in_column(i)) continue;
+            column_integral[i] += h * (DY[i] + MD->Ele[i].Sy * (DY[i + n] + DY[i + 2 * n]));
+            column_end[i] = column_storage(Y, i);
+        }
+    }
+
+    /* Write diag_consistency.txt and, with SHUD_DIAG_CONSISTENCY,
+     * diag_column.csv. Called once, after the loop. */
     void finish() const {
         if (!consistency_on && !repeat_on) return;
         char path[MAXLEN];
@@ -222,9 +266,28 @@ public:
             put(fp, "rhs_repeat_max_abs", repeat_max_abs);
         }
         fclose(fp);
+        if (consistency_on) write_column();
     }
 
 private:
+    void write_column() const {
+        char path[MAXLEN];
+        snprintf(path, sizeof(path), "%s/diag_column.csv", outpath);
+        FILE *fp = fopen(path, "w");
+        if (fp == NULL) {
+            fprintf(stderr, "[DIAG_CONSISTENCY] WARNING: cannot open %s\n", path);
+            return;
+        }
+        fprintf(fp, "element,area_m2,flux_integral_m3,d_storage_m3\n");
+        for (int i = 0; i < MD->NumEle; i++) {
+            if (!in_column(i)) continue;
+            const double area = MD->Ele[i].area;
+            fprintf(fp, "%d,%.17g,%.17g,%.17g\n", i + 1, area, area * column_integral[i],
+                    area * (column_end[i] - column_start[i]));
+        }
+        fclose(fp);
+    }
+
     void write_consistency(FILE *fp) const {
         const double residual = prcp - netprcp - canopy_evap - d_canopy - d_snow;
         fprintf(fp, "land_elements=%d\n", land_elements);
@@ -248,6 +311,7 @@ private:
         put(fp, "landlake_surf_residual_m3", landlake_surf_residual);
         put(fp, "landlake_surf_gross_m3", landlake_surf_gross);
         fprintf(fp, "et_inputs_changed_steps=%ld\n", et_inputs_changed_steps);
+        fprintf(fp, "elements=%d\n", MD->NumEle);
     }
 
     Model_Data *MD;
@@ -278,7 +342,22 @@ private:
     long repeat_calls = 0, repeat_differing = 0, aba_differing = 0;
     double repeat_max_abs = 0.;
 
+    std::vector<double> column_dy;       /* DY of column_node(), m/min */
+    std::vector<double> column_integral; /* sum of h * column storage derivative, m */
+    std::vector<double> column_start, column_end; /* column storage, m */
+
     bool is_land(int i) const { return MD->Ele[i].iLake <= 0; }
+
+    /* Land element without boundary condition or source term: its column
+     * balance holds only the five fluxes of the output files. */
+    bool in_column(int i) const { return is_land(i) && MD->Ele[i].iBC == 0 && MD->Ele[i].iSS == 0; }
+
+    /* Water in the column, m: surface + Sy * (unsaturated + groundwater),
+     * the storage whose derivative rhs_apply() assembles. */
+    double column_storage(const double *Y, int i) const {
+        const int n = MD->NumEle;
+        return Y[i] + MD->Ele[i].Sy * (Y[i + n] + Y[i + 2 * n]);
+    }
 
     static bool same_bits(double a, double b) { return memcmp(&a, &b, sizeof(double)) == 0; }
 
