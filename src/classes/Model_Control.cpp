@@ -88,6 +88,11 @@ void Control_Data::ExportResults(double t){
         PCtrl[i].PrintData(dt, t);
     }
 }
+void Control_Data::AccumulateFluxes(double w){
+    for (int i = 0; i < NumPrint; i++){
+        PCtrl[i].AccumulateFlux(w);
+    }
+}
 
 void Control_Data::updateSimPeriod(){
     updateSimPeriod(DayStart, DayEnd);
@@ -309,11 +314,7 @@ void Print_Ctrl::Init(long st, int n, const char *s, int dt, double *x, int iFlu
 //        *(PrintVar[i]) = 0.0;
         buffer[i] = 0.0;
     }
-    if(iFlux){
-        tau = 1440.;
-    }else{
-        tau = 1.;
-    }
+    setFlux(iFlux);
 }
 void Print_Ctrl::Init(long st, int n, const char *s, int dt, double *x, int iFlux, int *flag_IO){
     StartTime = st;
@@ -347,11 +348,7 @@ void Print_Ctrl::Init(long st, int n, const char *s, int dt, double *x, int iFlu
             k++;
         }
     }
-    if(iFlux){
-        tau = 1440.;
-    }else{
-        tau = 1.;
-    }
+    setFlux(iFlux);
 }
 
 /* Flat-array InitIJ overloads.
@@ -381,11 +378,7 @@ void Print_Ctrl::InitIJ(long st, int n, const char *s, int dt,
         PrintVar[i] = &(x_flat[3*i + j]);
         buffer[i] = 0.0;
     }
-    if(iFlux){
-        tau = 1440.;
-    }else{
-        tau = 1;
-    }
+    setFlux(iFlux);
 }
 
 void Print_Ctrl::InitIJ(long st, int n, const char *s, int dt,
@@ -417,11 +410,13 @@ void Print_Ctrl::InitIJ(long st, int n, const char *s, int dt,
             k++;
         }
     }
-    if(iFlux){
-        tau = 1440.;
-    }else{
-        tau = 1;
-    }
+    setFlux(iFlux);
+}
+
+/* tau converts a flux per minute to one per day; a state is written as is. */
+void Print_Ctrl::setFlux(int iFlux){
+    Flux = iFlux ? 1 : 0;
+    tau = Flux ? 1440. : 1.;
 }
 
 Print_Ctrl::~Print_Ctrl(){
@@ -458,11 +453,27 @@ void Print_Ctrl::close_file(){
     }
     
 }
+/* Interior node of a macro step (#17): the value of a flux slot at the end
+ * of an accepted solver step that ends before the macro step does, weighted
+ * by w = step length / macro step. A state slot ignores it. */
+void Print_Ctrl::AccumulateFlux(double w){
+    if (!Flux) return;
+    for (int i = 0; i < NumVar; i++){
+        buffer[i] += w * *(PrintVar[i]);
+    }
+    WeightInterior += w;
+}
+/* End of a macro step. The current value gets the weight left over by the
+ * interior nodes: exactly 1.0 when there were none (one solver step, a
+ * state slot, or a caller that never accumulates), so then the buffer gets
+ * exactly the value. */
 void Print_Ctrl::PrintData(double dt, double t){
     long    t_long;
+    const double w_last = 1.0 - WeightInterior;
+    WeightInterior = 0.;
     NumUpdate++; /* Number of times to push data into the buffer*/
     for (int i = 0; i < NumVar; i++){
-        buffer[i] += *(PrintVar[i]);
+        buffer[i] += w_last * *(PrintVar[i]);
     }
     t_long = (long int)t;
     if ((t_long % Interval) == 0){

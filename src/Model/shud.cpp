@@ -122,7 +122,7 @@ static const long MAX_STEPS_PER_MACRO_STEP = 1000000L;
 /* Integrate from *t to tnext, one internal step per CVode call; on
  * return *t == tnext exactly. cdiag sees the end of every accepted step
  * (no-op unless its gate is on). */
-static void integrate_macro_step(void *mem, N_Vector udata, double tnext, double *t,
+static void integrate_macro_step(Model_Data *MD, void *mem, N_Vector udata, double tnext, double *t,
                                  ConsistencyDiag &cdiag){
     const double t0 = *t;
     double t_prev = *t;
@@ -145,7 +145,19 @@ static void integrate_macro_step(void *mem, N_Vector udata, double tnext, double
         flag = CVode(mem, tnext, udata, t, CV_ONE_STEP);
         check_flag(&flag, "CVode", 1);
         nstep++;
-        if (*t < tnext) cdiag.column_node(*t - t_prev, *t, udata);
+        if (*t < tnext) {
+            /* Interior node (#17): the fluxes at the accepted state
+             * (t, y) go into the flux outputs with the weight
+             * step length / macro step (CS.SolverStep, the increment of
+             * tnext). recompute_for_output() rewrites only arrays that f()
+             * rewrites in every call (#16), so the trajectory does not
+             * change. The diagnostic evaluates first: it writes the same
+             * arrays. The last node of the macro step is the
+             * recompute_for_output() + ExportResults() in SHUD(). */
+            cdiag.column_node(*t - t_prev, *t, udata);
+            MD->recompute_for_output(udata, *t);
+            MD->CS.AccumulateFluxes((*t - t_prev) / MD->CS.SolverStep);
+        }
     }
     /* The step that ends at tnext: after_cvode() first, it reads the
      * arrays CVODE's own last f() call left. */
@@ -355,12 +367,13 @@ double SHUD(FileIn *fin, FileOut *fout){
                     cdiag.rhs_repeat(t, udata, du);
 #ifdef SHUD_ENABLE_PROFILE
                     /* t_CVODE_raw includes the RHS sub-calls (CVode
-                     * invokes f() internally). dump() subtracts the
+                     * invokes f() internally) and the flux evaluations
+                     * at the interior nodes (#17). dump() subtracts the
                      * already-measured t_RHS_total to get the net
                      * t_CVODE_internal bucket. */
                     shud_profile::Timer _t_cvode("t_CVODE_raw");
 #endif
-                    integrate_macro_step(mem, udata, tnext, &t, cdiag);
+                    integrate_macro_step(MD, mem, udata, tnext, &t, cdiag);
                 }
             }
             /* Per-interval diagnostic sample at the
