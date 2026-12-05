@@ -130,11 +130,9 @@ public:
             read_counters(mem, &nst, &nfe, &ncfn, &netf);
             realtype h_last = 0.0, h_cur = 0.0;
             CVodeGetLastStep(mem, &h_last);
-            /* SHUD() calls CVode once per internal step (CV_ONE_STEP). In
-             * CVODE 6.0.0 CVode() leaves its step loop through the tstop
-             * branch (CV_TSTOP_RETURN) before the CV_ONE_STEP branch that
-             * stores the next step size, so h_cur here is the size the
-             * last step started with, not the one proposed for the next. */
+            /* After the CV_ONE_STEP return that reaches the stop time
+             * (CV_TSTOP_RETURN, CVODE 6.0.0) CVODE has not stored the step
+             * size it proposes for the next step: h_cur is not that size. */
             CVodeGetCurrentStep(mem, &h_cur);
             /* cumulative counters are monotonically non-decreasing, so
              * deltas are >= 0 by construction. */
