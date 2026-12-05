@@ -179,8 +179,9 @@ public:
 
     /* Called right after CVode() returned for the output time tnext. With
      * tnext as the stop time CVODE does not step past tnext, so the model
-     * arrays written by its last f() call belong to the last Newton
-     * iterate of the step that ends at tnext.
+     * arrays written by its last f() call belong to a trial state of the
+     * solver's iteration in the step that ends at tnext (a Newton iterate,
+     * or one perturbed for a difference-quotient Jacobian product).
      * The rates ET() set must still hold their values on the land elements:
      * f() reads them for the whole step. */
     void after_cvode(void *mem, double tnext) {

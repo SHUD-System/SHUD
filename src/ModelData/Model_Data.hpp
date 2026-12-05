@@ -344,8 +344,9 @@ public:
      * rhs_update + rhs_flux from Y(udata) so PCtrl-aliased output
      * buffers (QrivDown + siblings) reflect Y(tout) state, not the
      * RHS side-effect cache left by the last internal f() call (a
-     * Newton iterate near tout). Called from shud.cpp MainLoop between
-     * summary(udata) and CS.ExportResults(t). */
+     * trial state of the solver's iteration near tout). Called from
+     * shud.cpp MainLoop between summary(udata) and
+     * CS.ExportResults(t). */
     void recompute_for_output(N_Vector udata, double t);
     int ScreenPrint(double t, unsigned long it);
     int ScreenPrintu(double t, unsigned long it);

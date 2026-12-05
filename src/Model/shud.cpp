@@ -379,8 +379,10 @@ double SHUD(FileIn *fin, FileOut *fout){
              * from Y(tout) before ExportResults fires PrintData.
              * Otherwise the output would read the side-effect
              * cache left by CVODE's last internal-step f(): its time
-             * is within round-off of tout, but its state is a Newton
-             * iterate, not the accepted Y(tout). */
+             * is within round-off of tout, but its state is a trial
+             * state of the solver's iteration (a Newton iterate, or
+             * one perturbed for a difference-quotient Jacobian
+             * product), not the accepted Y(tout). */
             MD->recompute_for_output(udata, t);
             {
 #ifdef SHUD_ENABLE_PROFILE
