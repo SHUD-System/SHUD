@@ -594,6 +594,15 @@ test_adjacency_fallback: check_sundials tests/test_adjacency_fallback.cpp $(SRC)
 	@echo '...Running test_adjacency_fallback (expect PASS) ...'
 	@DYLD_LIBRARY_PATH=$(LIB_SUN) tests/test_adjacency_fallback && echo 'OK: adjacency fallback unit test PASS' || (echo 'FAIL: adjacency fallback unit test'; exit 1)
 
+# test_flux_integral — unit test of the flux outputs (#17): drives
+# Print_Ctrl without a model run. Links $(SHUD_SRC_NOMAIN) like the test
+# above.
+.PHONY: test_flux_integral
+test_flux_integral: check_sundials tests/test_flux_integral.cpp $(SRC) $(SRC_H)
+	@echo '...Compiling test_flux_integral ...'
+	$(CXX) $(SHUD_BUILD_CFLAGS) $(INCLUDES) -I tests $(LIBRARIES) $(RPATH) -o tests/test_flux_integral tests/test_flux_integral.cpp $(SHUD_SRC_NOMAIN) $(LK_FLAGS)
+	@DYLD_LIBRARY_PATH=$(LIB_SUN) tests/test_flux_integral || (echo 'FAIL: flux integral unit test'; exit 1)
+
 # -----------------------------------------------------------------
 # libshud.a — the SHUD sources without main.cpp, as a static library
 # -----------------------------------------------------------------
